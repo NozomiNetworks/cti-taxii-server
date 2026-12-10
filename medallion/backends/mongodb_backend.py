@@ -337,6 +337,9 @@ class MongoBackend(Backend):
         manifest_resource = self._get_object_manifest(manifests, more, next_id)
         headers = get_custom_headers(manifest_resource)
 
+        for obj in objects_found:
+            del obj["_manifest"]
+
         return create_resource("objects", objects_found, more, next_id), headers
 
     def _verify_match_pattern_in_allowlist(self, patterns: str | None) -> None:
@@ -449,6 +452,9 @@ class MongoBackend(Backend):
         manifests = [obj["_manifest"] for obj in objects_found]
         manifest_resource = self._get_object_manifest(manifests, more, next_id)
         headers = get_custom_headers(manifest_resource)
+
+        for obj in objects_found:
+            del obj["_manifest"]
 
         return create_resource("objects", objects_found, more, next_id), headers
 
