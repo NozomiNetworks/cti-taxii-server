@@ -57,6 +57,22 @@ def backend_without_threads(request):
         yield pytest.skip("skipped")
 
 
+def get_date_added_by_object_version(backend):
+    r = backend.client.get(
+        test.GET_MANIFESTS_EP + "?match[version]=all",
+        headers=backend.nozomi_auth_headers,
+    )
+    assert r.status_code == 200
+    return {
+        (obj["id"], obj["version"]): obj["date_added"]
+        for obj in r.json["objects"]
+    }
+
+
+def object_date_added(date_added_by_version, obj):
+    return date_added_by_version[(obj["id"], obj.get("modified", obj["created"]))]
+
+
 # start with basic get requests for each endpoint
 def test_server_discovery(backend):
     r = backend.client.get(test.DISCOVERY_EP, headers=backend.nozomi_auth_headers)
@@ -135,6 +151,26 @@ def test_get_object(backend):
     # testing date-added headers
     assert r.headers['X-TAXII-Date-Added-First'] == "2017-01-27T13:49:59.997000Z"
     assert r.headers['X-TAXII-Date-Added-Last'] == "2017-01-27T13:49:59.997000Z"
+
+
+def test_get_objects_no_internal_fields(backend):
+    r = backend.client.get(
+        test.GET_OBJECTS_EP,
+        headers=backend.nozomi_auth_headers,
+    )
+    assert r.status_code == 200
+
+    r_single = backend.client.get(
+        test.GET_OBJECTS_EP + "malware--c0931cc6-c75e-47e5-9036-78fabc95d4ec/",
+        headers=backend.nozomi_auth_headers,
+    )
+    assert r_single.status_code == 200
+
+    for objs in (r.json["objects"], r_single.json["objects"]):
+        for obj in objs:
+            assert all(
+                prop[0].isalpha() for prop in obj
+            ), "STIX object contains an internal non-STIX property: {}".format(obj["id"])
 
 
 def test_add_and_delete_object(backend):
@@ -660,6 +696,7 @@ def test_get_object_limit(backend):
 
 
 def test_get_object_sort_increasing_limits(backend):
+    date_added_by_version = get_date_added_by_object_version(backend)
     max_objects = 5
     for i in range(2, max_objects + 1):
         r = backend.client.get(
@@ -672,9 +709,8 @@ def test_get_object_sort_increasing_limits(backend):
 
         objs = r.json
         assert len(objs['objects']) == i
-        assert [obj["_manifest"]["date_added"] for obj in objs["objects"]] == sorted(
-            obj["_manifest"]["date_added"] for obj in objs["objects"]
-        )
+        added = [object_date_added(date_added_by_version, obj) for obj in objs["objects"]]
+        assert added == sorted(added)
 
         r = backend.client.get(
             test.GET_OBJECTS_EP + f"?sort=desc&limit={i}",
@@ -686,12 +722,12 @@ def test_get_object_sort_increasing_limits(backend):
 
         objs = r.json
         assert len(objs['objects']) == i
-        assert [obj["_manifest"]["date_added"] for obj in objs["objects"]] == sorted(
-            (obj["_manifest"]["date_added"] for obj in objs["objects"]), reverse=True
-        )
+        added = [object_date_added(date_added_by_version, obj) for obj in objs["objects"]]
+        assert added == sorted(added, reverse=True)
 
 
 def test_get_objects_sort_pagination(backend):
+    date_added_by_version = get_date_added_by_object_version(backend)
     max_objects = 5
     _next = None
     seen_objects = []
@@ -718,8 +754,8 @@ def test_get_objects_sort_pagination(backend):
 
         assert len(seen_objects) == i
         assert len(set(obj["id"] for obj in seen_objects)) == i
-        assert [obj["_manifest"]["date_added"] for obj in seen_objects] == sorted(
-            obj["_manifest"]["date_added"] for obj in seen_objects
+        assert [object_date_added(date_added_by_version, obj) for obj in seen_objects] == sorted(
+            object_date_added(date_added_by_version, obj) for obj in seen_objects
         )
 
         _next = objs["next"]
@@ -748,14 +784,15 @@ def test_get_objects_sort_pagination(backend):
 
         assert len(seen_objects) == i
         assert len(set(obj["id"] for obj in seen_objects)) == i
-        assert [obj["_manifest"]["date_added"] for obj in seen_objects] == sorted(
-            (obj["_manifest"]["date_added"] for obj in seen_objects), reverse=True
+        assert [object_date_added(date_added_by_version, obj) for obj in seen_objects] == sorted(
+            (object_date_added(date_added_by_version, obj) for obj in seen_objects), reverse=True
         )
 
         _next = objs["next"]
 
 
 def test_get_objects_sort_single_elements(backend):
+    date_added_by_version = get_date_added_by_object_version(backend)
     r = backend.client.get(
         test.GET_OBJECTS_EP + "?sort=asc&limit=1",
         headers=backend.nozomi_auth_headers,
@@ -774,11 +811,12 @@ def test_get_objects_sort_single_elements(backend):
     assert len(objs['objects']) == 1
     newer_obj = objs['objects'][0]
 
-    assert older_obj["_manifest"]["date_added"] < newer_obj["_manifest"]["date_added"]
+    assert object_date_added(date_added_by_version, older_obj) < object_date_added(date_added_by_version, newer_obj)
     assert older_obj["id"] != newer_obj["id"]
 
 
 def test_get_objects_sort_with_added_after(backend):
+    date_added_by_version = get_date_added_by_object_version(backend)
     r = backend.client.get(
         test.GET_OBJECTS_EP + "?added_after=2016-11-03T12:30:59Z",
         headers=backend.nozomi_auth_headers,
@@ -789,8 +827,8 @@ def test_get_objects_sort_with_added_after(backend):
     objs = r.json
     assert objs['more'] is False
     assert len(objs['objects']) == 3
-    assert [obj["_manifest"]["date_added"] for obj in objs['objects']] == sorted(
-        obj["_manifest"]["date_added"] for obj in objs['objects']
+    assert [object_date_added(date_added_by_version, obj) for obj in objs['objects']] == sorted(
+        object_date_added(date_added_by_version, obj) for obj in objs['objects']
     )
 
     r = backend.client.get(
@@ -803,8 +841,8 @@ def test_get_objects_sort_with_added_after(backend):
     objs = r.json
     assert objs['more'] is False
     assert len(objs['objects']) == 3
-    assert [obj["_manifest"]["date_added"] for obj in objs['objects']] == sorted(
-        (obj["_manifest"]["date_added"] for obj in objs['objects']), reverse=True
+    assert [object_date_added(date_added_by_version, obj) for obj in objs['objects']] == sorted(
+        (object_date_added(date_added_by_version, obj) for obj in objs['objects']), reverse=True
     )
 
 
