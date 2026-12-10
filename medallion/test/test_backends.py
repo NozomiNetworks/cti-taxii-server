@@ -288,6 +288,17 @@ def test_get_object_manifests(backend):
         assert manifests["objects"][x - 1]["date_added"] <= manifests["objects"][x]["date_added"]
 
 
+@pytest.mark.parametrize("query", ["?match[type]=not-a-type", "?added_after=2030-01-01T00:00:00Z"])
+def test_get_object_manifests_empty_result(backend, query):
+    r = backend.client.get(
+        test.GET_MANIFESTS_EP + query,
+        headers=backend.nozomi_auth_headers,
+    )
+    assert r.status_code == 200
+    assert r.content_type == MEDIA_TYPE_TAXII_V21
+    assert r.json == {}
+
+
 def test_get_version(backend):
     r = backend.client.get(
         test.GET_OBJECTS_EP + "relationship--2f9a9aa9-108a-4333-83e2-4fb25add0463/versions",
