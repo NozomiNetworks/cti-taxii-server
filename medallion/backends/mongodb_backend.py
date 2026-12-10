@@ -279,7 +279,7 @@ class MongoBackend(Backend):
         manifest_resource = self._get_object_manifest(manifests, more, next_id)
         headers = get_custom_headers(manifest_resource)
 
-        return create_resource("objects", manifest_resource["objects"], more, next_id), headers
+        return manifest_resource, headers
 
     @catch_mongodb_error
     def get_api_root_information(self, api_root_name):
