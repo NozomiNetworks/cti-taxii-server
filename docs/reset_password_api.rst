@@ -4,9 +4,8 @@ Reset Password API
 
 ``POST /users/reset_password/``
 
-Allows the authenticated user to set a new password for **their own account
-only**.  The target user is always the caller; there is no way to change
-another user's password through this endpoint.
+Allows the authenticated user to set a new password for **their own
+account**.
 
 Authentication
 --------------
