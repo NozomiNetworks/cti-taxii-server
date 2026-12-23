@@ -15,6 +15,7 @@ Welcome to medallion's documentation!
    compatibility
    custom_backend
    mongodb_schema
+   reset_password_api
    contributing
 
 
