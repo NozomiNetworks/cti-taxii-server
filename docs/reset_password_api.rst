@@ -10,7 +10,7 @@ account**.
 Authentication
 --------------
 
-HTTP Basic auth with the user's current credentials::
+HTTP Basic auth with the user's current credentials:
 
     Authorization: Basic base64(<username>:<password>)
 
